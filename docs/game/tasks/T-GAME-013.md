@@ -1,6 +1,6 @@
 # T-GAME-013 — Player and number intro
 
-**Status:** Not started
+**Status:** not started
 **Pair:** `wings_of_power_backend/docs/tasks/T-BE-GAME-013.md`
 **Phase:** 3
 **Depends on:** T-GAME-011 and T-BE-GAME-013
@@ -49,4 +49,7 @@ After Start Game and before countdown, each phone shows the same sequence of car
 
 ## Notes
 
--
+- **Audit 2026-12-15 (T-BE-037), from code only.** RS = `src/modules/game/round.service.ts`, GW = `src/modules/game/game.gateway.ts`.
+  - Nothing in `lib/` handles `match:intro` or `introOrder`. There are no announcer cards and no `assets/audio/announcer`. `just_audio` is already a dependency.
+  - **The client makes up jersey numbers**, which the spec forbids: `game_match_hold_view.dart:786` (`jerseyNumber ?? (isYou ? 1 : 2)`), and `waiting_room_1v1_controller.dart:436, 452` in `_build1v1Snapshot`, which the live countdown path calls when there's no snapshot (line 279).
+  - Depends on T-BE-GAME-013.
