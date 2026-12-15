@@ -756,7 +756,7 @@ class _GameMatchHoldViewState extends State<GameMatchHoldView> {
       userId: youId ?? 'you',
       nickname: widget.currentUserNickname ?? 'Alex',
       avatarUrl: 'assets/images/avatar_01.png',
-      jerseyNumber: _controller.snapshot.value.you?.jerseyNumber ?? 1,
+      jerseyNumber: _controller.snapshot.value.you?.jerseyNumber,
       isBot: false,
     );
   }
@@ -783,7 +783,8 @@ class _ParticipantCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final nickname = participant.nickname ?? fallbackNickname;
     final isBot = participant.isBot;
-    final jersey = participant.jerseyNumber ?? (isYou ? 1 : 2);
+    // Server number only; no number means nickname only (T-GAME-015).
+    final jersey = participant.jerseyNumber;
 
     return Container(
       padding: EdgeInsets.all(14.w),
@@ -866,22 +867,24 @@ class _ParticipantCard extends StatelessWidget {
               color: const Color(0xFF1E1B4B),
             ),
           ),
-          SizedBox(height: 4.h),
-          Container(
-            padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 2.h),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF3F4F6),
-              borderRadius: BorderRadius.circular(8.r),
-            ),
-            child: Text(
-              'Jersey #$jersey',
-              style: TextStyle(
-                fontSize: 11.sp,
-                fontWeight: FontWeight.w600,
-                color: const Color(0xFF4B5563),
+          if (jersey != null) ...[
+            SizedBox(height: 4.h),
+            Container(
+              padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 2.h),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF3F4F6),
+                borderRadius: BorderRadius.circular(8.r),
+              ),
+              child: Text(
+                'Jersey #$jersey',
+                style: TextStyle(
+                  fontSize: 11.sp,
+                  fontWeight: FontWeight.w600,
+                  color: const Color(0xFF4B5563),
+                ),
               ),
             ),
-          ),
+          ],
         ],
       ),
     );

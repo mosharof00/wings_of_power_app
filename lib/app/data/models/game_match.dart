@@ -353,7 +353,6 @@ class GameMatchSnapshot {
     return const GameMatchParticipant(
       nickname: 'Practice Bot',
       isBot: true,
-      jerseyNumber: 2,
     );
   }
 

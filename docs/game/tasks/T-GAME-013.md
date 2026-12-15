@@ -53,3 +53,4 @@ After Start Game and before countdown, each phone shows the same sequence of car
   - Nothing in `lib/` handles `match:intro` or `introOrder`. There are no announcer cards and no `assets/audio/announcer`. `just_audio` is already a dependency.
   - **The client makes up jersey numbers**, which the spec forbids: `game_match_hold_view.dart:786` (`jerseyNumber ?? (isYou ? 1 : 2)`), and `waiting_room_1v1_controller.dart:436, 452` in `_build1v1Snapshot`, which the live countdown path calls when there's no snapshot (line 279).
   - Depends on T-BE-GAME-013.
+  - 2026-12-15: the jersey part is done in T-GAME-015 (no client-made numbers; pill hidden without a server number) with T-BE-042 (`match:found` carries `jerseyNumber`). Still open here: intro cards and announcer audio, which wait on `match:intro` from T-BE-GAME-013.

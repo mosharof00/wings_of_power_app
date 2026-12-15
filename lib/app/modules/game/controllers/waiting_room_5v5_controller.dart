@@ -526,6 +526,8 @@ class WaitingRoom5v5Controller extends GetxController {
     if (!isClosed) Get.offNamed(Routes.STORY_LIBRARY);
   }
 
+  /// Fallback when the countdown arrives before any match snapshot. Jersey
+  /// numbers are left empty: only the server assigns them (T-GAME-015).
   GameMatchSnapshot _build5v5Snapshot(String mId, DateTime? deadlineAt) {
     final youId = currentUserId ?? 'student-you';
 
@@ -540,7 +542,6 @@ class WaitingRoom5v5Controller extends GetxController {
             nickname: s.nickname,
             avatarUrl: s.avatarUrl ?? 'assets/images/avatar_01.png',
             heroId: s.isLocal ? (selectedHero?.displayName ?? 'Faith') : 'Harold',
-            jerseyNumber: i + 1,
             isConnected: true,
             isBot: false,
           ),
@@ -559,7 +560,6 @@ class WaitingRoom5v5Controller extends GetxController {
             nickname: s.nickname,
             avatarUrl: s.avatarUrl ?? 'assets/images/avatar_02.png',
             heroId: s.isLocal ? (selectedHero?.displayName ?? 'Faith') : 'Faith',
-            jerseyNumber: i + 6,
             isConnected: true,
             isBot: false,
           ),
@@ -588,7 +588,6 @@ class WaitingRoom5v5Controller extends GetxController {
       you: GameMatchYou(
         participantId: 'part-you-1',
         heroId: selectedHero?.displayName ?? 'Faith',
-        jerseyNumber: 1,
         canPass: true,
         canBuzz: true,
       ),
