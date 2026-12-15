@@ -5,6 +5,7 @@ import 'package:socket_io_client/socket_io_client.dart' as io;
 import 'package:wings_of_power_app/app/core/config/app_config.dart';
 import 'package:wings_of_power_app/app/core/services/secure_storage_service.dart';
 import '../models/game_match.dart';
+import '../../modules/game/models/game_badge_earned.dart';
 import '../../modules/game/models/game_help_events.dart';
 
 class GameSocketService extends GetxService {
@@ -112,6 +113,9 @@ class GameSocketService extends GetxService {
 
   final _queueErrorController = StreamController<Map<String, dynamic>>.broadcast();
   Stream<Map<String, dynamic>> get onQueueError => _queueErrorController.stream;
+
+  final _badgeEarnedController = StreamController<GameBadgeEarnedEvent>.broadcast();
+  Stream<GameBadgeEarnedEvent> get onBadgeEarned => _badgeEarnedController.stream;
 
   Timer? _mockTimer;
   Timer? _mockBotTimer;
@@ -257,6 +261,8 @@ class GameSocketService extends GetxService {
           _snapshotController.add(snapshot);
         }
       });
+
+      _socket?.on('badge:earned', handleBadgeEarned);
 
       _socket?.on('match:peer_left', (data) {
         debugPrint('[GameSocketService] match:peer_left: $data');
@@ -2176,6 +2182,16 @@ class GameSocketService extends GetxService {
     latestSnapshotData.value = null;
   }
 
+  /// `badge:earned` handler (D70/D72). Public so it can be driven in tests.
+  void handleBadgeEarned(dynamic data) {
+    debugPrint('[GameSocketService] badge:earned: $data');
+    if (data is! Map || _badgeEarnedController.isClosed) return;
+    final event =
+        GameBadgeEarnedEvent.fromJson(Map<String, dynamic>.from(data));
+    if (event.badges.isEmpty) return;
+    _badgeEarnedController.add(event);
+  }
+
   void simulateMockPeerLeft({
     String? userId,
     String? nickname,
@@ -2216,6 +2232,7 @@ class GameSocketService extends GetxService {
     _voteResultController.close();
     _helpRequestController.close();
     _helpSuggestController.close();
+    _badgeEarnedController.close();
     super.onClose();
   }
 }

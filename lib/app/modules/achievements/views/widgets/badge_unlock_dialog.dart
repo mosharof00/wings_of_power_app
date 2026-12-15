@@ -9,12 +9,12 @@ import 'package:wings_of_power_app/app/routes/app_pages.dart';
 
 import 'badge_art.dart';
 
-void showBadgeNotificationDialog(
+Future<void> showBadgeNotificationDialog(
   BuildContext context, {
   required BadgeModel badge,
   VoidCallback? onAwesomeTap,
 }) {
-  showDialog<void>(
+  return showDialog<void>(
     context: context,
     builder: (ctx) =>
         _BadgeNotificationDialog(badge: badge, onAwesomeTap: onAwesomeTap),

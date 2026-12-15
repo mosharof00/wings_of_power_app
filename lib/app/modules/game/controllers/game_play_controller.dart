@@ -2,11 +2,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:wings_of_power_app/app/core/config/app_config.dart';
+import 'package:wings_of_power_app/app/data/models/achievement_models.dart';
 import 'package:wings_of_power_app/app/data/models/game_match.dart';
 import 'package:wings_of_power_app/app/data/repositories/igame_repository.dart';
 import 'package:wings_of_power_app/app/data/services/game_socket_service.dart';
+import 'package:wings_of_power_app/app/modules/achievements/views/widgets/badge_unlock_dialog.dart';
 import 'package:wings_of_power_app/app/routes/app_pages.dart';
 import '../controllers/game_mode_select_controller.dart';
+import '../models/game_badge_earned.dart';
 import '../models/game_match_finished.dart';
 import '../models/game_help_events.dart';
 import '../views/widgets/game_leave_confirm_modal.dart';
@@ -34,6 +37,9 @@ enum QuestionSubPhase {
   voteResult,
 }
 
+/// Shows one earned badge and completes when the student closes it.
+typedef BadgePresenter = Future<void> Function(BadgeModel badge);
+
 class GamePlayController extends GetxController {
   GamePlayController({
     required GameMatchSnapshot initialSnapshot,
@@ -41,7 +47,10 @@ class GamePlayController extends GetxController {
     this.currentUserNickname,
     IGameRepository? repository,
     GameSocketService? socketService,
+    BadgePresenter? badgePresenter,
+    this.badgeRevealDelay = const Duration(milliseconds: 2500),
   })  : snapshot = initialSnapshot.obs,
+        _badgePresenter = badgePresenter ?? _showBadgeCard,
         _repository = repository ??
             (Get.isRegistered<IGameRepository>()
                 ? Get.find<IGameRepository>()
@@ -53,6 +62,10 @@ class GamePlayController extends GetxController {
 
   final IGameRepository? _repository;
   final GameSocketService _socketService;
+  final BadgePresenter _badgePresenter;
+
+  /// How long the final results stay visible before badge cards show (D72).
+  final Duration badgeRevealDelay;
   final String? currentUserId;
   final String? currentUserNickname;
 
@@ -125,6 +138,15 @@ class GamePlayController extends GetxController {
 
   // Match Finished & Championship Results
   final matchFinished = Rxn<GameMatchFinishedEvent>();
+
+  // Badges earned in this match (badge:earned, D72)
+  final pendingBadges = <BadgeModel>[].obs;
+  final _seenBadgeIds = <String>{};
+  Worker? _matchFinishedWorker;
+  Timer? _badgeRevealTimer;
+  bool _badgeRevealReady = false;
+  Future<void>? _badgeDrain;
+  bool _leavingToLobby = false;
 
   // Peer Left Banner & Reconnect Grace
   final peerLeftBanner = Rxn<GamePeerLeftEvent>();
@@ -450,6 +472,9 @@ class GamePlayController extends GetxController {
       _serverClockOffset = serverNow.difference(DateTime.now());
     }
     _listenSocketEvents();
+    _matchFinishedWorker = ever<GameMatchFinishedEvent?>(matchFinished, (event) {
+      if (event != null) _onResultsShown();
+    });
     _startClockTicker();
     if (!AppConfig.useMocks && _socketService.isConnected.value) {
       _socketService.requestSnapshot(snapshot.value.matchId);
@@ -481,6 +506,7 @@ class GamePlayController extends GetxController {
   }
 
   void _listenSocketEvents() {
+    _subscriptions.add(_socketService.onBadgeEarned.listen(onBadgeEarned));
     _subscriptions.add(
       _socketService.onMatchFound.listen((s) {
         snapshot.value = s;
@@ -1319,7 +1345,62 @@ class GamePlayController extends GetxController {
     }
   }
 
-  void onBackToLobby() {
+  /// Queues badges for this match, once per badge id (D72).
+  @visibleForTesting
+  void onBadgeEarned(GameBadgeEarnedEvent event) {
+    if (isClosed) return;
+    final matchId = event.matchId;
+    if (matchId != null && matchId != snapshot.value.matchId) return;
+    final fresh =
+        event.badges.where((badge) => _seenBadgeIds.add(badge.id)).toList();
+    if (fresh.isEmpty) return;
+    pendingBadges.addAll(fresh);
+    if (_badgeRevealReady) _drainBadges();
+  }
+
+  void _onResultsShown() {
+    if (_badgeRevealReady || _badgeRevealTimer != null) return;
+    _badgeRevealTimer = Timer(badgeRevealDelay, () {
+      _badgeRevealTimer = null;
+      _badgeRevealReady = true;
+      _drainBadges();
+    });
+  }
+
+  /// Shows waiting badges one at a time. A second call while cards are
+  /// showing joins the same run, and badges queued meanwhile are included.
+  Future<void> _drainBadges() {
+    return _badgeDrain ??= () async {
+      try {
+        while (pendingBadges.isNotEmpty && !isClosed) {
+          final badge = pendingBadges.removeAt(0);
+          try {
+            await _badgePresenter(badge);
+          } catch (e) {
+            debugPrint('[GamePlayController] badge card failed: $e');
+          }
+        }
+      } finally {
+        _badgeDrain = null;
+      }
+    }();
+  }
+
+  static Future<void> _showBadgeCard(BadgeModel badge) async {
+    final context = Get.overlayContext ?? Get.context;
+    if (context == null) return;
+    await showBadgeNotificationDialog(context, badge: badge);
+  }
+
+  Future<void> onBackToLobby() async {
+    if (_leavingToLobby) return;
+    _leavingToLobby = true;
+    _badgeRevealTimer?.cancel();
+    _badgeRevealTimer = null;
+    _badgeRevealReady = true;
+    await _drainBadges();
+    if (isClosed) return;
+
     _socketService.disconnect();
 
     GameModeSelectController.returnToLobby();
@@ -1413,6 +1494,8 @@ class GamePlayController extends GetxController {
       _socketService.socket?.off('match:error', _onSocketMatchError);
     } catch (_) {}
     _clockTicker?.cancel();
+    _badgeRevealTimer?.cancel();
+    _matchFinishedWorker?.dispose();
     _bannerTimer?.cancel();
     _peerLeftTimer?.cancel();
     _mockGraceTimer?.cancel();
