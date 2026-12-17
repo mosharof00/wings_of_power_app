@@ -1,6 +1,6 @@
 # T-GAME-013 — Player and number intro
 
-**Status:** not started
+**Status:** done in code; single-simulator check passed. Two-phone steps 1 and 4, and step 3 (needs a real clip), are still open.
 **Pair:** `wings_of_power_backend/docs/tasks/T-BE-GAME-013.md`
 **Phase:** 3
 **Depends on:** T-GAME-011 and T-BE-GAME-013
@@ -54,3 +54,12 @@ After Start Game and before countdown, each phone shows the same sequence of car
   - **The client makes up jersey numbers**, which the spec forbids: `game_match_hold_view.dart:786` (`jerseyNumber ?? (isYou ? 1 : 2)`), and `waiting_room_1v1_controller.dart:436, 452` in `_build1v1Snapshot`, which the live countdown path calls when there's no snapshot (line 279).
   - Depends on T-BE-GAME-013.
   - 2026-12-15: the jersey part is done in T-GAME-015 (no client-made numbers; pill hidden without a server number) with T-BE-042 (`match:found` carries `jerseyNumber`). Still open here: intro cards and announcer audio, which wait on `match:intro` from T-BE-GAME-013.
+- **2026-12-17, built (D73, REALTIME `match:intro`).**
+  - New: `models/game_player_intro.dart` (event parse, card index from the server clock), `services/intro_announcer.dart` (`AssetIntroAnnouncer` looks up `assets/audio/announcer/number_{n}.m4a|mp3` in the asset manifest and plays it with `just_audio`; silent when the file is missing), `views/widgets/game_player_intro_overlay.dart` ("Number {n}" + nickname, progress dots; the number line is hidden when there is none).
+  - `game_socket_service.dart`: `match:intro` listener, `latestPlayerIntro` / `onPlayerIntro`, snapshot `playerIntro` on reconnect, `handleCountdown` made public.
+  - `GamePlayController`: new `GamePhase.intro` (the server phase stays COUNTDOWN). Cards follow `deadlineAt - n*cardMs` on the server clock. Each card's clip plays once. The intro ends when `round:countdown` arrives. A rejoin mid-intro resumes at the right card. An intro that has already ended is not replayed.
+  - Waiting rooms (1v1, 5v5) navigate to the hold screen on `match:intro` the same way as on the countdown.
+  - `pubspec.yaml` declares `assets/audio/announcer/` (only `.gitkeep` for now). Adding the client's clips needs no code change.
+  - Tests: `test/game_player_intro_test.dart` (9). `flutter analyze` ✅, `flutter test` 47 ✅, `flutter build apk --debug` ✅.
+  - **Simulator (iPhone 18 Pro Max, local backend with T-BE-GAME-013):** a practice match showed one card, "Number 1 / Active Alex", with no bot card (step 5) and no audio (no clips, step 2), then "3 – Get Ready". The temporary harness and the dev-DB setup were removed afterwards.
+  - Still open: steps 1 and 4 need two simulators driven at once (no tap tool here). Step 3 waits on the client's announcer recordings.

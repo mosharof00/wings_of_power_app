@@ -7,6 +7,7 @@ import 'package:wings_of_power_app/app/core/services/secure_storage_service.dart
 import '../models/game_match.dart';
 import '../../modules/game/models/game_badge_earned.dart';
 import '../../modules/game/models/game_help_events.dart';
+import '../../modules/game/models/game_player_intro.dart';
 
 class GameSocketService extends GetxService {
   io.Socket? _socket;
@@ -41,6 +42,7 @@ class GameSocketService extends GetxService {
   final latestBuzzWinnerLine = RxnString();
   final latestHelpRequest = Rxn<GameHelpRequestEvent>();
   final latestHelpSuggest = Rxn<GameHelpSuggestEvent>();
+  final latestPlayerIntro = Rxn<GamePlayerIntroEvent>();
 
   final _helpRequestController = StreamController<GameHelpRequestEvent>.broadcast();
   Stream<GameHelpRequestEvent> get onHelpRequest => _helpRequestController.stream;
@@ -113,6 +115,9 @@ class GameSocketService extends GetxService {
 
   final _queueErrorController = StreamController<Map<String, dynamic>>.broadcast();
   Stream<Map<String, dynamic>> get onQueueError => _queueErrorController.stream;
+
+  final _playerIntroController = StreamController<GamePlayerIntroEvent>.broadcast();
+  Stream<GamePlayerIntroEvent> get onPlayerIntro => _playerIntroController.stream;
 
   final _badgeEarnedController = StreamController<GameBadgeEarnedEvent>.broadcast();
   Stream<GameBadgeEarnedEvent> get onBadgeEarned => _badgeEarnedController.stream;
@@ -259,8 +264,12 @@ class GameSocketService extends GetxService {
           latestSnapshot.value = snapshot;
           latestMatch.value = snapshot;
           _snapshotController.add(snapshot);
+          // A reconnect during the player intro gets the same cards (D73).
+          if (map['playerIntro'] is Map) handlePlayerIntro(map['playerIntro']);
         }
       });
+
+      _socket?.on('match:intro', handlePlayerIntro);
 
       _socket?.on('badge:earned', handleBadgeEarned);
 
@@ -309,15 +318,7 @@ class GameSocketService extends GetxService {
         }
       });
 
-      _socket?.on('match:countdown', (data) {
-        debugPrint('[GameSocketService] match:countdown: $data');
-        if (data is Map) {
-          final event =
-              GameCountdownEvent.fromJson(Map<String, dynamic>.from(data));
-          latestCountdown.value = event;
-          _countdownController.add(event);
-        }
-      });
+      _socket?.on('match:countdown', handleCountdown);
 
       _socket?.on('round:intro', (data) {
         debugPrint('[GameSocketService] round:intro: $data');
@@ -2177,9 +2178,29 @@ class GameSocketService extends GetxService {
 
   void disconnect() {
     _cleanupSocket();
+    latestPlayerIntro.value = null;
     latestMatch.value = null;
     latestSnapshot.value = null;
     latestSnapshotData.value = null;
+  }
+
+  /// `match:countdown` handler. Public so it can be driven in tests.
+  void handleCountdown(dynamic data) {
+    debugPrint('[GameSocketService] match:countdown: $data');
+    if (data is! Map || _countdownController.isClosed) return;
+    final event = GameCountdownEvent.fromJson(Map<String, dynamic>.from(data));
+    latestCountdown.value = event;
+    _countdownController.add(event);
+  }
+
+  /// `match:intro` handler, also fed by a snapshot's `playerIntro` (D73).
+  /// Public so it can be driven in tests.
+  void handlePlayerIntro(dynamic data) {
+    debugPrint('[GameSocketService] match:intro: $data');
+    final event = GamePlayerIntroEvent.tryParse(data);
+    if (event == null || _playerIntroController.isClosed) return;
+    latestPlayerIntro.value = event;
+    _playerIntroController.add(event);
   }
 
   /// `badge:earned` handler (D70/D72). Public so it can be driven in tests.
@@ -2233,6 +2254,7 @@ class GameSocketService extends GetxService {
     _helpRequestController.close();
     _helpSuggestController.close();
     _badgeEarnedController.close();
+    _playerIntroController.close();
     super.onClose();
   }
 }

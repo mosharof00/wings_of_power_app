@@ -8,6 +8,7 @@ import 'package:wings_of_power_app/app/data/repositories/game_repository.dart';
 import 'package:wings_of_power_app/app/data/repositories/igame_repository.dart';
 import 'package:wings_of_power_app/app/data/services/game_socket_service.dart';
 import 'package:wings_of_power_app/app/routes/app_pages.dart';
+import '../models/game_player_intro.dart';
 import '../views/game_match_hold_view.dart';
 
 class WaitingRoom1v1Controller extends GetxController {
@@ -96,6 +97,7 @@ class WaitingRoom1v1Controller extends GetxController {
     _subscriptions.add(_socketService.onQueueUpdate.listen(_handleQueueUpdate));
     _subscriptions.add(_socketService.onMatchFound.listen(_handleMatchFound));
     _subscriptions.add(_socketService.onCountdown.listen(_handleCountdown));
+    _subscriptions.add(_socketService.onPlayerIntro.listen(_handlePlayerIntro));
     _subscriptions.add(_socketService.onSnapshot.listen(_handleSnapshot));
     _subscriptions.add(_socketService.onQueueError.listen(_handleQueueError));
   }
@@ -266,6 +268,15 @@ class WaitingRoom1v1Controller extends GetxController {
     isRoomFull.value = true;
     statusTitle.value = 'Both players are ready';
     statusSubtitle.value = 'Tap to start the game';
+  }
+
+  /// The player intro comes before the countdown (D73). Enter the match the
+  /// same way; the play screen shows the cards from `latestPlayerIntro`, and
+  /// the real `match:countdown` follows.
+  void _handlePlayerIntro(GamePlayerIntroEvent event) {
+    _handleCountdown(
+      GameCountdownEvent(matchId: event.matchId, deadlineAt: event.deadlineAt),
+    );
   }
 
   void _handleCountdown(GameCountdownEvent event) {

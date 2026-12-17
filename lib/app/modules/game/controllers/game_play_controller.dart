@@ -11,12 +11,15 @@ import 'package:wings_of_power_app/app/routes/app_pages.dart';
 import '../controllers/game_mode_select_controller.dart';
 import '../models/game_badge_earned.dart';
 import '../models/game_match_finished.dart';
+import '../models/game_player_intro.dart';
+import '../services/intro_announcer.dart';
 import '../models/game_help_events.dart';
 import '../views/widgets/game_leave_confirm_modal.dart';
 import '../views/widgets/game_power_wings_sheet.dart';
 
 enum GamePhase {
   hold,
+  intro, // player intro cards before the countdown (D73)
   countdown,
   roundIntro,
   question,
@@ -49,8 +52,10 @@ class GamePlayController extends GetxController {
     GameSocketService? socketService,
     BadgePresenter? badgePresenter,
     this.badgeRevealDelay = const Duration(milliseconds: 2500),
+    IntroAnnouncer? introAnnouncer,
   })  : snapshot = initialSnapshot.obs,
         _badgePresenter = badgePresenter ?? _showBadgeCard,
+        _announcer = introAnnouncer ?? AssetIntroAnnouncer(),
         _repository = repository ??
             (Get.isRegistered<IGameRepository>()
                 ? Get.find<IGameRepository>()
@@ -63,6 +68,7 @@ class GamePlayController extends GetxController {
   final IGameRepository? _repository;
   final GameSocketService _socketService;
   final BadgePresenter _badgePresenter;
+  final IntroAnnouncer _announcer;
 
   /// How long the final results stay visible before badge cards show (D72).
   final Duration badgeRevealDelay;
@@ -75,6 +81,12 @@ class GamePlayController extends GetxController {
 
   // Countdown
   final countdownValue = 3.obs;
+
+  // Player intro (match:intro, D73)
+  final playerIntro = Rxn<GamePlayerIntroEvent>();
+  final introCardIndex = 0.obs;
+  Timer? _introTicker;
+  int _announcedIntroIndex = -1;
 
   // Question & Round Intro
   final currentIntro = Rxn<GameRoundIntroEvent>();
@@ -481,8 +493,11 @@ class GamePlayController extends GetxController {
     }
 
     // Check if initial snapshot is already in countdown or playing
+    final pendingIntro = _socketService.latestPlayerIntro.value;
+    if (pendingIntro != null) startPlayerIntro(pendingIntro);
+
     final snapPhase = snapshot.value.phase.toUpperCase();
-    if (snapPhase == 'COUNTDOWN') {
+    if (snapPhase == 'COUNTDOWN' && phase.value != GamePhase.intro) {
       phase.value = GamePhase.countdown;
       _activeDeadline = snapshot.value.deadlineAt ??
           DateTime.now().add(const Duration(seconds: 3));
@@ -495,6 +510,60 @@ class GamePlayController extends GetxController {
   void _initScoresFromSnapshot() {
     final scores = snapshot.value.scores;
     if (scores != null) _updateScores(scores);
+  }
+
+  DateTime get _serverTime => DateTime.now().add(_serverClockOffset);
+
+  /// Shows the player intro cards for this match, timed by the server clock
+  /// (D73). A repeat of the same intro (event + reconnect snapshot) keeps the
+  /// current card; an intro that already ended, or one for another match, is
+  /// ignored. It never interrupts a match that is already playing.
+  @visibleForTesting
+  void startPlayerIntro(GamePlayerIntroEvent event) {
+    if (isClosed ||
+        event.matchId != snapshot.value.matchId ||
+        event.order.isEmpty) {
+      return;
+    }
+    if (phase.value != GamePhase.hold &&
+        phase.value != GamePhase.countdown &&
+        phase.value != GamePhase.intro) {
+      return;
+    }
+    final serverNow = event.serverNow;
+    if (serverNow != null) {
+      _serverClockOffset = serverNow.difference(DateTime.now());
+    }
+    if (!_serverTime.isBefore(event.deadlineAt)) return;
+
+    if (playerIntro.value?.deadlineAt != event.deadlineAt) {
+      _announcedIntroIndex = -1;
+    }
+    playerIntro.value = event;
+    phase.value = GamePhase.intro;
+    _introTicker?.cancel();
+    _tickPlayerIntro();
+    _introTicker = Timer.periodic(
+      const Duration(milliseconds: 100),
+      (_) => _tickPlayerIntro(),
+    );
+  }
+
+  void _tickPlayerIntro() {
+    final intro = playerIntro.value;
+    if (intro == null || isClosed) return;
+    final index = intro.cardIndexAt(_serverTime);
+    introCardIndex.value = index;
+    if (index != _announcedIntroIndex) {
+      _announcedIntroIndex = index;
+      _announcer.announce(intro.order[index].jerseyNumber);
+    }
+  }
+
+  void _endPlayerIntro() {
+    _introTicker?.cancel();
+    _introTicker = null;
+    playerIntro.value = null;
   }
 
   void showPeerLeftToast(GamePeerLeftEvent event) {
@@ -531,7 +600,10 @@ class GamePlayController extends GetxController {
       showPeerLeftToast(event);
     }));
 
+    _subscriptions.add(_socketService.onPlayerIntro.listen(startPlayerIntro));
+
     _subscriptions.add(_socketService.onCountdown.listen((event) {
+      _endPlayerIntro();
       phase.value = GamePhase.countdown;
       countdownValue.value = event.value;
       _activeDeadline = event.deadlineAt ??
@@ -837,7 +909,9 @@ class GamePlayController extends GetxController {
         GameModeSelectController.returnToLobby();
         return;
       case 'COUNTDOWN':
-        phase.value = GamePhase.countdown;
+        final intro = GamePlayerIntroEvent.tryParse(rawData?['playerIntro']);
+        if (intro != null) startPlayerIntro(intro);
+        if (phase.value != GamePhase.intro) phase.value = GamePhase.countdown;
         return;
       case 'PLAYING':
         break;
@@ -1494,6 +1568,8 @@ class GamePlayController extends GetxController {
       _socketService.socket?.off('match:error', _onSocketMatchError);
     } catch (_) {}
     _clockTicker?.cancel();
+    _introTicker?.cancel();
+    _announcer.dispose();
     _badgeRevealTimer?.cancel();
     _matchFinishedWorker?.dispose();
     _bannerTimer?.cancel();

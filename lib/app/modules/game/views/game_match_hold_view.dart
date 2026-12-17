@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'package:wings_of_power_app/app/data/models/game_match.dart';
 import '../controllers/game_play_controller.dart';
 import 'widgets/game_countdown_overlay.dart';
+import 'widgets/game_player_intro_overlay.dart';
 import 'widgets/game_free_text_board.dart';
 import 'widgets/game_kindness_celebration_dialog.dart';
 import 'widgets/game_peer_left_banner.dart';
@@ -97,6 +98,20 @@ class _GameMatchHoldViewState extends State<GameMatchHoldView> {
                 return _buildQ2DefenseScreen(context);
               }
               return _buildQuestionScreen(context);
+            }
+
+            // Player intro cards over Hold (D73)
+            final playerIntro = _controller.playerIntro.value;
+            if (phase == GamePhase.intro && playerIntro != null) {
+              return Stack(
+                children: [
+                  _buildHoldScreen(context),
+                  GamePlayerIntroOverlay(
+                    intro: playerIntro,
+                    index: _controller.introCardIndex.value,
+                  ),
+                ],
+              );
             }
 
             // Hold or Countdown over Hold
