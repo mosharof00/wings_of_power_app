@@ -608,6 +608,9 @@ class GameAnswerResultEvent {
   final int kindnessDelta;
   final int? optionIndex;
 
+  /// The buzz winner ran out of answer time (D74). Shown as a wrong answer.
+  final bool timedOut;
+
   const GameAnswerResultEvent({
     required this.roundId,
     this.userId,
@@ -616,6 +619,7 @@ class GameAnswerResultEvent {
     this.scores = const {},
     this.kindnessDelta = 0,
     this.optionIndex,
+    this.timedOut = false,
   });
 
   factory GameAnswerResultEvent.fromJson(Map<String, dynamic> json) {
@@ -628,6 +632,7 @@ class GameAnswerResultEvent {
       scores: rawScores is Map ? Map<String, dynamic>.from(rawScores) : const {},
       kindnessDelta: (json['kindnessDelta'] ?? json['kindness_delta'] ?? 0) as int,
       optionIndex: (json['optionIndex'] ?? json['option_index']) as int?,
+      timedOut: (json['timedOut'] ?? json['timed_out']) == true,
     );
   }
 
@@ -639,6 +644,7 @@ class GameAnswerResultEvent {
         'scores': scores,
         'kindnessDelta': kindnessDelta,
         'optionIndex': optionIndex,
+        if (timedOut) 'timedOut': true,
       };
 }
 

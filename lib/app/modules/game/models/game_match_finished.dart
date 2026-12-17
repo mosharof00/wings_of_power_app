@@ -1,3 +1,4 @@
+import 'package:get/get.dart';
 import 'package:wings_of_power_app/app/data/models/game_match.dart';
 
 class GameMatchFinishedTeam {
@@ -60,6 +61,46 @@ class GameMatchFinishedTeam {
       };
 }
 
+/// One human's kindness for the match, from `match:finished.players` (D74).
+class GameMatchPlayerKindness {
+  final String? participantId;
+  final String userId;
+  final String? nickname;
+  final String? avatarUrl;
+  final String? teamId;
+  final int kindness;
+
+  const GameMatchPlayerKindness({
+    this.participantId,
+    required this.userId,
+    this.nickname,
+    this.avatarUrl,
+    this.teamId,
+    this.kindness = 0,
+  });
+
+  factory GameMatchPlayerKindness.fromJson(Map<String, dynamic> json) {
+    final rawKindness = json['kindness'];
+    return GameMatchPlayerKindness(
+      participantId: json['participantId']?.toString(),
+      userId: json['userId']?.toString() ?? '',
+      nickname: json['nickname']?.toString(),
+      avatarUrl: json['avatarUrl']?.toString(),
+      teamId: json['teamId']?.toString(),
+      kindness: rawKindness is num ? rawKindness.toInt() : 0,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'participantId': participantId,
+        'userId': userId,
+        'nickname': nickname,
+        'avatarUrl': avatarUrl,
+        'teamId': teamId,
+        'kindness': kindness,
+      };
+}
+
 class GameMatchFinishedEvent {
   final String matchId;
   final String? winnerTeamId;
@@ -70,6 +111,9 @@ class GameMatchFinishedEvent {
   final Map<String, dynamic>? scores;
   final Map<String, dynamic>? kindness;
 
+  /// Human players with their own kindness for the match (bots left out).
+  final List<GameMatchPlayerKindness> players;
+
   const GameMatchFinishedEvent({
     required this.matchId,
     this.winnerTeamId,
@@ -79,7 +123,13 @@ class GameMatchFinishedEvent {
     this.teamB,
     this.scores,
     this.kindness,
+    this.players = const [],
   });
+
+  /// The kindness this user earned in the match, or null if not listed.
+  int? kindnessFor(String? userId) => userId == null
+      ? null
+      : players.firstWhereOrNull((p) => p.userId == userId)?.kindness;
 
   factory GameMatchFinishedEvent.fromJson(
     Map<String, dynamic> json, [
@@ -195,6 +245,15 @@ class GameMatchFinishedEvent {
       kindness: json['kindness'] is Map
           ? Map<String, dynamic>.from(json['kindness'] as Map)
           : null,
+      players: json['players'] is List
+          ? (json['players'] as List)
+              .whereType<Map>()
+              .map((p) => GameMatchPlayerKindness.fromJson(
+                    Map<String, dynamic>.from(p),
+                  ))
+              .where((p) => p.userId.isNotEmpty)
+              .toList()
+          : const [],
     );
   }
 
@@ -207,5 +266,7 @@ class GameMatchFinishedEvent {
         if (teamB != null) 'teamB': teamB!.toJson(),
         if (scores != null) 'scores': scores,
         if (kindness != null) 'kindness': kindness,
+        if (players.isNotEmpty)
+          'players': players.map((p) => p.toJson()).toList(),
       };
 }

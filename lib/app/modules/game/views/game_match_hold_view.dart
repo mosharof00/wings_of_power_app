@@ -79,6 +79,21 @@ class _GameMatchHoldViewState extends State<GameMatchHoldView> {
               if (_controller.isQ4Finals) {
                 return ChampionshipCourtView(controller: _controller);
               }
+              // D74: the Q2 result arrives once everyone has answered, and
+              // the Defense shot opens right after it. Keep the kindness
+              // card on top until "Play the Shoot" so the child sees it.
+              if (_controller.isQ2Defense &&
+                  _controller.showKindnessCelebration.value) {
+                return Stack(
+                  children: [
+                    SingleShotCourtView(controller: _controller),
+                    GameKindnessCelebrationDialog(
+                      points: _controller.kindnessAwarded.value,
+                      onPlayTheShoot: _controller.onPlayTheShootTap,
+                    ),
+                  ],
+                );
+              }
               return SingleShotCourtView(controller: _controller);
             }
 

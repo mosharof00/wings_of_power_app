@@ -358,39 +358,9 @@ class GameSocketService extends GetxService {
         }
       });
 
-      _socket?.on('round:waiting', (data) {
-        debugPrint('[GameSocketService] round:waiting: $data');
-        if (data is Map) {
-          final event =
-              GameWaitingEvent.fromJson(Map<String, dynamic>.from(data));
-          latestWaiting.value = event;
-          _waitingController.add(event);
-        }
-      });
+      _socket?.on('round:waiting', handleWaiting);
 
-      _socket?.on('round:answer_result', (data) {
-        debugPrint('[GameSocketService] round:answer_result: $data');
-        if (data is Map) {
-          final event =
-              GameAnswerResultEvent.fromJson(Map<String, dynamic>.from(data));
-          latestAnswerResult.value = event;
-          _answerResultController.add(event);
-
-          if (data.containsKey('kindnessDelta') ||
-              data.containsKey('kindness_delta') ||
-              event.kindnessDelta > 0) {
-            final kindnessEvent = GameKindnessResultEvent(
-              roundId: event.roundId,
-              userId: event.userId,
-              participantId: event.participantId,
-              kindnessDelta: event.kindnessDelta,
-              scores: event.scores,
-            );
-            latestKindnessResult.value = kindnessEvent;
-            _kindnessResultController.add(kindnessEvent);
-          }
-        }
-      });
+      _socket?.on('round:answer_result', handleAnswerResult);
 
       _socket?.on('round:kindness_result', (data) {
         debugPrint('[GameSocketService] round:kindness_result: $data');
@@ -2184,6 +2154,42 @@ class GameSocketService extends GetxService {
     latestSnapshotData.value = null;
   }
 
+  /// `round:waiting` (REALTIME.md). In Q2 it reaches only the submitter
+  /// while others are still writing (D74). Public for tests.
+  void handleWaiting(dynamic data) {
+    debugPrint('[GameSocketService] round:waiting: $data');
+    if (data is! Map) return;
+    final event = GameWaitingEvent.fromJson(Map<String, dynamic>.from(data));
+    latestWaiting.value = event;
+    _waitingController.add(event);
+  }
+
+  /// `round:answer_result`. Q2 results are private and arrive once everyone
+  /// has answered; `timedOut` marks a buzz winner who ran out of time (D74).
+  /// Public for tests.
+  void handleAnswerResult(dynamic data) {
+    debugPrint('[GameSocketService] round:answer_result: $data');
+    if (data is! Map) return;
+    final event =
+        GameAnswerResultEvent.fromJson(Map<String, dynamic>.from(data));
+    latestAnswerResult.value = event;
+    _answerResultController.add(event);
+
+    if (data.containsKey('kindnessDelta') ||
+        data.containsKey('kindness_delta') ||
+        event.kindnessDelta > 0) {
+      final kindnessEvent = GameKindnessResultEvent(
+        roundId: event.roundId,
+        userId: event.userId,
+        participantId: event.participantId,
+        kindnessDelta: event.kindnessDelta,
+        scores: event.scores,
+      );
+      latestKindnessResult.value = kindnessEvent;
+      _kindnessResultController.add(kindnessEvent);
+    }
+  }
+
   /// `match:countdown` handler. Public so it can be driven in tests.
   void handleCountdown(dynamic data) {
     debugPrint('[GameSocketService] match:countdown: $data');
@@ -2264,17 +2270,25 @@ class GamePeerLeftEvent {
     this.userId,
     this.nickname,
     this.avatarUrl,
+    this.reason,
   });
 
   final String? userId;
   final String? nickname;
   final String? avatarUrl;
 
+  /// `LEFT` (they tapped Leave) or `DISCONNECTED` (the 15 s grace ran out,
+  /// D74). The banner reads the same for both.
+  final String? reason;
+
+  bool get isDisconnected => reason == 'DISCONNECTED';
+
   factory GamePeerLeftEvent.fromJson(Map<String, dynamic> json) {
     return GamePeerLeftEvent(
       userId: json['userId']?.toString() ?? json['user_id']?.toString(),
       nickname: json['nickname']?.toString() ?? json['name']?.toString(),
       avatarUrl: json['avatarUrl']?.toString() ?? json['avatar_url']?.toString(),
+      reason: json['reason']?.toString(),
     );
   }
 
@@ -2282,5 +2296,6 @@ class GamePeerLeftEvent {
         'userId': userId,
         'nickname': nickname,
         'avatarUrl': avatarUrl,
+        if (reason != null) 'reason': reason,
       };
 }
